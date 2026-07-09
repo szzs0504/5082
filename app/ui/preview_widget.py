@@ -1,0 +1,155 @@
+# preview_widget.py
+# Image preview widget with optimized real-time display
+
+import numpy as np
+from PyQt5.QtWidgets import QWidget, QLabel, QVBoxLayout
+from PyQt5.QtCore import Qt, QSize
+from PyQt5.QtGui import QPixmap, QImage, QFont
+
+
+class PreviewWidget(QWidget):
+    """Widget for displaying camera image preview with statistics overlay"""
+
+    def __init__(self, parent=None):
+        super().__init__(parent)
+
+        # Image display using QLabel with QPixmap
+        self._image_label = QLabel()
+        self._image_label.setAlignment(Qt.AlignCenter)
+        self._image_label.setMinimumSize(640, 480)
+        self._image_label.setStyleSheet("background-color: white;")
+
+        # Statistics label
+        self._stats_label = QLabel()
+        self._stats_label.setFont(QFont("Consolas", 10))
+        self._stats_label.setStyleSheet("color: white; background-color: rgba(0,0,0,180); padding: 5px;")
+
+        # Layout
+        layout = QVBoxLayout(self)
+        layout.addWidget(self._image_label, 1)
+        layout.addWidget(self._stats_label)
+
+        # Image data
+        self._fps = 0.0
+        self._frame_count = 0
+        self._min_value = 0.0
+        self._mean_value = 0.0
+        self._max_value = 0.0
+        self._width = 0
+        self._height = 0
+
+        # Pre-allocated buffer for normalization (fixed range for 14-bit: 0-16383)
+        self._norm_buffer = None
+        self._current_h = 0
+        self._current_w = 0
+
+        # Cached scaled pixmap
+        self._scaled_pixmap = None
+        self._last_label_size = QSize(0, 0)
+
+        # Stats display
+        self._update_stats_display()
+
+    def update_image(self, image_array, min_value=None, mean_value=None, max_value=None):
+        """Update displayed image - optimized for real-time performance
+
+        Args:
+            image_array: numpy array (H, W) or (H, W, 3)
+            min_value: optional min gray value
+            mean_value: optional mean gray value
+            max_value: optional max gray value
+        """
+        if image_array is None:
+            return
+
+        h, w = image_array.shape[:2]
+        self._height, self._width = h, w
+
+        if min_value is not None:
+            self._min_value = min_value
+        if mean_value is not None:
+            self._mean_value = mean_value
+        if max_value is not None:
+            self._max_value = max_value
+
+        # Convert to QImage - normalize to 0-255 for display
+        if len(image_array.shape) == 2:
+            # Ensure input is contiguous before processing
+            if not image_array.flags['C_CONTIGUOUS']:
+                image_array = np.ascontiguousarray(image_array)
+
+            if self._norm_buffer is None or self._current_h != h or self._current_w != w:
+                self._norm_buffer = np.empty((h, w), dtype=np.uint8)
+                self._current_h = h
+                self._current_w = w
+
+            # Determine bit depth from max value and normalize to 0-255
+            raw_max = int(image_array.max())
+            if raw_max > 4095:
+                # 14-bit: right shift 8 to get 0-63 range (16383/256 ≈ 63)
+                shift = 8
+            else:
+                # 12-bit: right shift 6 to get 0-63 range (4095/64 ≈ 63)
+                shift = 6
+
+            np.right_shift(image_array, shift, out=self._norm_buffer)
+            image_bytes = self._norm_buffer.tobytes()
+            qimage = QImage(image_bytes, w, h, w, QImage.Format_Grayscale8)
+        else:
+            arr = np.ascontiguousarray(image_array.astype(np.uint8))
+            image_bytes = arr.tobytes()
+            qimage = QImage(image_bytes, w, h, w * 3, QImage.Format_RGB888)
+
+        if qimage.isNull():
+            print(f"[PREVIEW] QImage is null! w={w}, h={h}, bytes_len={len(image_bytes)}")
+            return
+
+        # Create pixmap
+        pixmap = QPixmap.fromImage(qimage)
+
+        # Scale pixmap to fit label while keeping aspect ratio
+        label_size = self._image_label.size()
+        if label_size.width() > 0 and label_size.height() > 0:
+            scaled_pixmap = pixmap.scaled(label_size, Qt.KeepAspectRatio, Qt.SmoothTransformation)
+            self._image_label.setPixmap(scaled_pixmap)
+        else:
+            self._image_label.setPixmap(pixmap)
+
+    def update_stats(self, fps, frame_count, mean_value=None):
+        """Update statistics display"""
+        self._fps = fps
+        self._frame_count = frame_count
+        if mean_value is not None:
+            self._mean_value = mean_value
+        self._update_stats_display()
+
+    def _update_stats_display(self):
+        """Update statistics text"""
+        stats_text = (
+            f"最小: {self._min_value:.0f} | 均值: {self._mean_value:.1f} | 最大: {self._max_value:.0f} | "
+            f"帧率: {self._fps:.1f} Hz | 帧数: {self._frame_count} | 尺寸: {self._width} x {self._height}"
+        )
+        self._stats_label.setText(stats_text)
+
+    def clear(self):
+        """Clear the display"""
+        self._image_label.clear()
+        self._scaled_pixmap = None
+        self._fps = 0.0
+        self._frame_count = 0
+        self._min_value = 0.0
+        self._mean_value = 0.0
+        self._max_value = 0.0
+        self._width = 0
+        self._height = 0
+        self._norm_buffer = None
+        self._current_h = 0
+        self._current_w = 0
+        self._last_label_size = QSize(0, 0)
+        self._update_stats_display()
+
+    def resizeEvent(self, event):
+        """Handle resize - invalidate cache"""
+        super().resizeEvent(event)
+        self._last_label_size = QSize(0, 0)
+        self._scaled_pixmap = None

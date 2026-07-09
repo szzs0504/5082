@@ -1,0 +1,7 @@
+﻿  main.cpp
+  FindDevice.cpp
+d:\ocam\ocam camera\demo\devicecontroldemo\devicecontroldemo\finddevice.cpp(39): warning C4018: “<”: 有符号/无符号不匹配
+d:\ocam\ocam camera\demo\devicecontroldemo\devicecontroldemo\finddevice.cpp(50): warning C4018: “>=”: 有符号/无符号不匹配
+  ConnectDevice.cpp
+  正在生成代码...
+LINK : fatal error LNK1104: 无法打开文件“OcDevice_staticlibrary_Debug_x86.lib”

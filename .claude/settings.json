@@ -1,0 +1,9 @@
+{
+  "permissions": {
+    "allow": [
+      "Bash(where python *)",
+      "Bash(\"C:/Users/xu/AppData/Local/Programs/Python/Python39/python.exe\" -c \"import platform; print\\(platform.architecture\\(\\)\\)\")",
+      "Bash(\"C:/Users/xu/AppData/Local/Programs/Python/Python39/python.exe\" app/main.py)"
+    ]
+  }
+}

@@ -1,0 +1,99 @@
+;-------------------------------------------------------------------------
+; OCTGige.INF -- 
+;-------------------------------------------------------------------------
+
+[version]
+Signature       = "$Windows NT$"
+Class           = NetService
+ClassGUID       = {4D36E974-E325-11CE-BFC1-08002BE10318}
+CatalogFile     = MvGigeDriver.cat
+Provider        = %ProviderString%
+DriverVer       = 08/22/2020,20.20.8.22
+
+[Manufacturer]
+%ManufacturerName%=Standard,NTx86,NTia64,NTamd64
+
+[Standard.NTx86]
+%NdisDriver_Desc%=Install, Windows_NdisGigeFilterDriver
+
+[Standard.NTia64]
+%NdisDriver_Desc%=Install, Windows_NdisGigeFilterDriver
+
+[Standard.NTamd64]
+%NdisDriver_Desc%=Install, Windows_NdisGigeFilterDriver
+
+;-------------------------------------------------------------------------
+; Installation Section
+;-------------------------------------------------------------------------
+[Install]
+AddReg=Inst_Ndi
+Characteristics=0x40000
+NetCfgInstanceId="{8cf8b707-93f6-495a-86f9-dd349700c769}"
+Copyfiles = ndisfilter.copyfiles.sys
+
+[SourceDisksNames]
+1=%NdisDriver_Desc%,"",,
+
+[SourceDisksFiles]
+MvGigeDriver.sys=1
+
+[DestinationDirs]
+DefaultDestDir=12
+ndisfilter.copyfiles.sys=12
+
+[ndisfilter.copyfiles.sys]
+MvGigeDriver.sys,,,2
+
+;-------------------------------------------------------------------------
+; Ndi installation support
+;-------------------------------------------------------------------------
+[Inst_Ndi]
+; TODO: Customize the name of the NT service that will start your driver.
+; Then, update FILTER_SERVICE_NAME in filter.h.
+HKR, Ndi,Service,,"NDISOCAMGIGE"
+HKR, Ndi,CoServices,0x00010000,"NDISOCAMGIGE"
+HKR, Ndi,HelpText,,%NdisGigeDriver_HelpText%
+HKR, Ndi,FilterClass,, Custom
+HKR, Ndi,FilterType,0x00010001,2; not monitor type
+; Do not change these values
+HKR, Ndi\Interfaces,UpperRange,,"noupper"
+HKR, Ndi\Interfaces,LowerRange,,"nolower"
+HKR, Ndi\Interfaces, FilterMediaTypes,,"ethernet"
+HKR, Ndi,FilterRunType,0x00010001, 0x00000002 ; Option filter
+
+
+;-------------------------------------------------------------------------
+; Service installation support
+;-------------------------------------------------------------------------
+[Install.Services]
+AddService=NDISOCAMGIGE,,NdisFilter_Service_Inst
+
+[NdisFilter_Service_Inst]
+DisplayName     = %NdisDriver_Desc%
+ServiceType     = 1 ;SERVICE_KERNEL_DRIVER
+StartType       = 1 ;SERVICE_SYSTEM_START
+ErrorControl    = 1 ;SERVICE_ERROR_NORMAL
+; TODO: Customize this to your binary's filename.
+ServiceBinary   = %12%\MvGigeDriver.sys
+LoadOrderGroup  = NDIS
+Description     = %NdisDriver_Desc%
+AddReg          = Common.Params.reg, NdisImPlatformBindingOptions.reg
+
+[Install.Remove.Services]
+DelService=NDISOCAMGIGE,0x200 ; SPSVCINST_STOPSERVICE
+
+[Common.Params.reg]
+
+[NdisImPlatformBindingOptions.reg]
+HKR, Parameters, NdisImPlatformBindingOptions,0x00010001,0 ; Subscribe to default behavior
+
+[Strings]
+ProviderString = "Microview"
+ManufacturerName = "Microview"
+NdisDriver_Desc = "Microview GigE Vision Driver"
+NdisGigeDriver_HelpText = "Microview GigE Vision Driver 20.20.8.22"
+
+
+
+
+

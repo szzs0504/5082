@@ -1,0 +1,43 @@
+1、lib 库:
+1)x86: 在Win32 Debug/Release目录下。
+  Debug----OCTDriverInstall_library_Debug_x86.dll,OCTDriverInstall_staticlibrary_Debug_x86.lib
+  Release--OCTDriverInstall_library_Release_x86.dll,OCTDriverInstall_staticlibrary_Release_x86.lib
+
+2)x64:在x64 Debug/Release目录下。 
+  x64/Debug----OCTDriverInstall_library_Debug_x64.dll,OCTDriverInstall_staticlibrary_Debug_x64.lib
+  x64/Release--OCTDriverInstall_library_Release_x64.dll,OCTDriverInstall_staticlibrary_Release_x64.lib
+
+2、lib 接口:
+1)接口文件：在MFCDriverInstall/OCTDriverInstallLib.h 
+2)接口：只有一个接口类
+// OCT Driver Install 
+class OC_DRV_INSTALL_LIB_API OCTDriverInstall
+{
+public:
+    // return ----0 : installed,  other : not install
+    int U3V_GetInstallState();
+
+    // return ----0 : ok,  other : error code
+    int U3V_GetDriverVersion(char Version[128]);
+
+    // return ----0 : ok,  other : error code
+    int U3V_InstallDriver(char * InfFileName);
+
+    // return ----0 : ok,  other : error code
+    int U3V_UnInstallDriver(char * InfFileName);
+
+public:
+
+    // return ----0 : ok,  other : error code
+    int GIGE_GetInstallState();
+
+    // return ----0 : ok,  other : error code
+    int GIGE_GetDriverVersion(char Version[128]);
+
+    // return ----0 : ok,  other : error code
+    int GIGE_InstallDriver(char * InfFileName);
+    
+    // return ----0 : ok,  other : error code
+    int GIGE_UnInstallDriver();
+}
+3、OCT Driver Installation Tool.exe文件需要放在Gige/U3V驱动文件夹相同目录下。

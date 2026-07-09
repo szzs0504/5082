@@ -1,0 +1,39 @@
+﻿<?xml version="1.0" encoding="utf-8"?>
+<ClassDiagram MajorVersion="1" MinorVersion="1">
+  <Class Name="CAboutDlg" Collapsed="true">
+    <Position X="0.5" Y="0.5" Width="1.5" />
+    <TypeIdentifier>
+      <HashCode>AAAAAAAAAAAAAABAABAAAAAAAAAAAAAAAAAAAAAAAAA=</HashCode>
+      <FileName>MFCDriverInstallDlg.cpp</FileName>
+    </TypeIdentifier>
+  </Class>
+  <Class Name="CMFCDriverInstallApp" Collapsed="true">
+    <Position X="2.25" Y="0.5" Width="1.5" />
+    <TypeIdentifier>
+      <HashCode>AAAAAAAAAAAAAAAAAAEAAAAAAAAAAAQAAAAAAAAAAAA=</HashCode>
+      <FileName>MFCDriverInstall.h</FileName>
+    </TypeIdentifier>
+  </Class>
+  <Class Name="CMFCDriverInstallDlg" Collapsed="true">
+    <Position X="0.5" Y="1.5" Width="1.5" />
+    <TypeIdentifier>
+      <HashCode>EASAAAEAAAEAAAAgEBAQAAgAAAACAgQAIAEAAAAQAik=</HashCode>
+      <FileName>MFCDriverInstallDlg.h</FileName>
+    </TypeIdentifier>
+  </Class>
+  <Class Name="OCTDriverInstall" Collapsed="true">
+    <Position X="2.25" Y="1.5" Width="1.5" />
+    <TypeIdentifier>
+      <HashCode>AAAAACAAgABAAAAAAAAAgAAAAAAAAABABAAAACAACAA=</HashCode>
+      <FileName>OCTDriverInstallLib.h</FileName>
+    </TypeIdentifier>
+  </Class>
+  <Typedef Name="LPFN_ISWOW64PROCESS" Collapsed="true">
+    <Position X="0.5" Y="2.75" Width="1.5" />
+    <TypeIdentifier>
+      <HashCode>AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=</HashCode>
+      <FileName>x64_x86_check.cpp</FileName>
+    </TypeIdentifier>
+  </Typedef>
+  <Font Name="微软雅黑" Size="9" />
+</ClassDiagram>
