@@ -661,9 +661,13 @@ class MainWindow(QMainWindow):
 
         try:
             # Debug: print available enum entries
+            hcg_avail = self._nodemap.is_hcg_available()
+            pixel_fmt = self._nodemap.pixel_format
+            print(f"[DEBUG] _on_gain_mode_changed: mode={mode}, is_hcg_available={hcg_avail}, pixel_format={pixel_fmt}")
             entries = self._nodemap.get_enum_entries("ConversionGain")
             print(f"[DEBUG] ConversionGain available entries: {entries}")
-            print(f"[DEBUG] Trying to set: {mode}")
+            current_before = self._nodemap.get_enum("ConversionGain")
+            print(f"[DEBUG] ConversionGain before set: {current_before}")
 
             # Check if HCG is being requested when not available (14-bit mode)
             if mode == "HCG" and not self._nodemap.is_hcg_available():
@@ -671,6 +675,10 @@ class MainWindow(QMainWindow):
                 return
 
             success = self._nodemap.set_enum("ConversionGain", mode)
+            print(f"[DEBUG] ConversionGain set_enum result: {success}")
+            current_after = self._nodemap.get_enum("ConversionGain")
+            print(f"[DEBUG] ConversionGain after set: {current_after}")
+
             if success:
                 self.status_bar.showMessage(f"Gain mode: {mode}", 2000)
             else:
@@ -684,21 +692,30 @@ class MainWindow(QMainWindow):
 
     def _on_gain_level_changed(self, level):
         """Handle gain level change - 可在采集过程中直接切换增益档位"""
+        print(f"[DEBUG] _on_gain_level_changed ENTRY: level={level}")
         if not self._nodemap:
+            print(f"[DEBUG] _on_gain_level_changed: _nodemap is None")
             return
 
         try:
             print(f"[DEBUG] AnalogGain: user selected {level}")
 
             # Check if AnalogGain is available (only in Mono12 mode)
-            if not self._nodemap.is_analog_gain_available():
+            is_avail = self._nodemap.is_analog_gain_available()
+            pixel_fmt = self._nodemap.pixel_format
+            print(f"[DEBUG] AnalogGain available: {is_avail}, pixel_format: {pixel_fmt}")
+            if not is_avail:
                 self.status_bar.showMessage("AnalogGain only works in Mono12 mode", 3000)
                 return
 
             # 使用符号名称设置（如 "GainX8"），不使用数字值
             success = self._nodemap.set_enum("AnalogGain", level)
+            print(f"[DEBUG] AnalogGain set_enum result: {success}")
 
+            # 验证设置是否真的生效
             if success:
+                current = self._nodemap.get_enum("AnalogGain")
+                print(f"[DEBUG] AnalogGain after set: {current}")
                 self.status_bar.showMessage(f"Gain: {level}", 2000)
             else:
                 error_msg = self._nodemap.get_last_error()
@@ -938,7 +955,7 @@ class MainWindow(QMainWindow):
             return
 
         try:
-            # Stop existing capture (don't wait - prevents UI blocking)
+            # Stop existing capture
             old_stream = None
             if self._capture_thread and self._capture_thread.isRunning():
                 if _CAPTURE_DEBUG:
@@ -948,19 +965,12 @@ class MainWindow(QMainWindow):
                     self._nodemap.stop_acquisition()
                 except:
                     pass
-                # 等待线程真正停止（避免访问已关闭的Stream）
-                # 注意：retrieve_buffer timeout=500ms，所以需要等待足够长
-                if self._capture_thread.wait(3000):
-                    if _CAPTURE_DEBUG:
-                        print(f"[CAPTURE] 旧采集线程已停止")
-                else:
-                    if _CAPTURE_DEBUG:
-                        print(f"[CAPTURE] 旧采集线程等待超时，强制继续")
+                # 不等待线程停止，避免阻塞主线程
+                # 线程会在下次 retrieve_buffer 时检测到 _running=False 并退出
 
             # 关闭旧 Stream（释放相机端流通道，否则再次创建会失败）
-            # 注意：必须在CaptureThread停止后才能关闭Stream
-            if _CAPTURE_DEBUG:
-                old_stream_handle = self._device._stream._handle if self._device._stream else None
+            if self._device._stream:
+                old_stream_handle = self._device._stream._handle
                 print(f"[CAPTURE] 关闭Stream: 旧_handle={old_stream_handle}")
             self._device.close_stream()
             if _CAPTURE_DEBUG:
@@ -1009,9 +1019,9 @@ class MainWindow(QMainWindow):
             # GigE: Set stream destination IP to this host
             if device_type == DeviceType.GIGE:
                 # Get host IP from the network interface (camera subnet)
-                # For 169.254.148.x network, host is 169.254.148.120
-                host_ip_int = self._nodemap.ip_str_to_int("169.254.148.120")
-                print(f"[CAPTURE] GigE配置: 主机IP=169.254.148.120 (hex=0x{host_ip_int:08X})")
+                # 主机IP: 169.254.148.166 (电脑本地网卡IP)
+                host_ip_int = self._nodemap.ip_str_to_int("169.254.148.166")
+                print(f"[CAPTURE] GigE配置: 主机IP=169.254.148.166 (hex=0x{host_ip_int:08X})")
 
                 if host_ip_int:
                     # Check if node exists first

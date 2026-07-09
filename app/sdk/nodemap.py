@@ -283,6 +283,8 @@ class NodeMap:
         """Convert integer IP to dotted string (GigE stores as big-endian uint32)"""
         if val is None or val <= 0:
             return None
+        # SDK returns big-endian, but x86 is little-endian, so swap byte order
+        val = ((val & 0xFF) << 24) | ((val >> 8) & 0xFF) << 16 | ((val >> 16) & 0xFF) << 8 | ((val >> 24) & 0xFF)
         return f"{val & 0xFF}.{(val >> 8) & 0xFF}.{(val >> 16) & 0xFF}.{(val >> 24) & 0xFF}"
 
     @staticmethod
