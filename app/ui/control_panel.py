@@ -274,6 +274,14 @@ class ControlPanel(QWidget):
         self.btn_refresh.setEnabled(not capturing)
         # 采集时禁用像素格式切换
         self.combo_pixel_format.setEnabled(not capturing and self._connected)
+        # 采集时禁用增益模式切换（LCG/HCG必须在停止采集时切换）
+        self.radio_lcg.setEnabled(not capturing and self._connected)
+        # HCG还需要检查HCG模式是否可用（由像素格式决定）
+        if self.radio_hcg.isEnabled():
+            self.radio_hcg.setEnabled(not capturing)
+        # 采集时可切换增益档位（GainX1-GainX8可在采集过程中切换）
+        # 保持增益档位在采集前的启用状态不变（由set_gain_level_enabled控制）
+        # 注意：combo_gain_level的状态由set_gain_level_enabled单独管理，不在这里改变
 
     def set_realtime_mode(self, enabled):
         """设置实时采集模式状态 - 保存N帧按钮只在实时采集中启用
@@ -333,8 +341,9 @@ class ControlPanel(QWidget):
             self.radio_hcg.setChecked(True)
 
     def set_hcg_enabled(self, enabled):
-        """设置HCG模式是否可用"""
-        self.radio_hcg.setEnabled(enabled)
+        """设置HCG模式是否可用 - 需考虑采集状态（采集时禁用）"""
+        # 采集时强制禁用，即使 available=True
+        self.radio_hcg.setEnabled(enabled and not self._capturing)
         if not enabled:
             # 如果HCG不可用，自动切换到LCG
             if self.radio_hcg.isChecked():

@@ -165,14 +165,15 @@ class CaptureThread(QThread):
             # Check if stream is open (but first check if we're still running)
             try:
                 stream_open = self._stream.is_open
-            except Exception:
+            except Exception as e:
+                print(f"[CAPTURE] Stream is_open exception: {e}")
                 stream_open = False
 
             if not stream_open:
                 if current_time - self._log_interval > 2.0:
                     _logger.warning(f"Stream is not open, waiting...")
                     if _CAPTURE_DEBUG:
-                        print(f"[CAPTURE] 等待流打开...")
+                        print(f"[CAPTURE] 等待流打开... stream.is_open={stream_open}")
                     self._log_interval = current_time
                 time.sleep(0.1)
                 continue
@@ -682,41 +683,28 @@ class MainWindow(QMainWindow):
             self.status_bar.show_error(f"Gain mode error: {e}")
 
     def _on_gain_level_changed(self, level):
-        """Handle gain level change"""
+        """Handle gain level change - 可在采集过程中直接切换增益档位"""
         if not self._nodemap:
             return
 
         try:
-            # Convert symbolic name (GainX1-GainX8) to numeric value (0-7)
-            # DEMO.xml: GainX1=0, GainX2=1, ..., GainX8=7
-            gain_mapping = {
-                "GainX1": "0",
-                "GainX2": "1",
-                "GainX3": "2",
-                "GainX4": "3",
-                "GainX5": "4",
-                "GainX6": "5",
-                "GainX7": "6",
-                "GainX8": "7",
-            }
-            sdk_value = gain_mapping.get(level, level)
-            print(f"[DEBUG] AnalogGain: user selected {level}, converting to SDK value: {sdk_value}")
+            print(f"[DEBUG] AnalogGain: user selected {level}")
 
             # Check if AnalogGain is available (only in Mono12 mode)
             if not self._nodemap.is_analog_gain_available():
                 self.status_bar.showMessage("AnalogGain only works in Mono12 mode", 3000)
                 return
 
-            _logger.debug(f"Setting AnalogGain to {sdk_value}")
-            success = self._nodemap.set_enum("AnalogGain", sdk_value)
+            # 使用符号名称设置（如 "GainX8"），不使用数字值
+            success = self._nodemap.set_enum("AnalogGain", level)
 
             if success:
                 self.status_bar.showMessage(f"Gain: {level}", 2000)
             else:
                 error_msg = self._nodemap.get_last_error()
                 print(f"[DEBUG] Failed to set AnalogGain: {error_msg}")
-                _logger.error(f"Failed to set AnalogGain to {sdk_value}: {error_msg}")
                 self.status_bar.show_error(f"Failed to set gain to {level}")
+
         except Exception as e:
             self.status_bar.show_error(f"Gain error: {e}")
 
@@ -727,11 +715,39 @@ class MainWindow(QMainWindow):
             return
 
         try:
+            # IMPORTANT: Camera requires acquisition to be fully stopped before changing PixelFormat
+            # Stop acquisition and close stream before changing pixel format
+            if self._capture_thread and self._capture_thread.isRunning():
+                print(f"[DEBUG] PixelFormat: Capture is running, stopping first...")
+                self._capture_thread.stop()
+                self._capture_thread.wait(2000)
+                try:
+                    self._nodemap.stop_acquisition()
+                except:
+                    pass
+                # Wait for camera to fully stop
+                import time
+                time.sleep(0.5)
+                print(f"[DEBUG] PixelFormat: Capture stopped, now closing stream...")
+
+            # Close stream to release camera buffers
+            self._device.close_stream()
+            import time
+            time.sleep(0.5)  # Give camera time to process
+
             _logger.debug(f"Setting PixelFormat to {fmt}")
 
             # Debug: check current pixel format before change
             old_fmt = self._nodemap.pixel_format
             _logger.debug(f"Pixel format before change: {old_fmt}")
+
+            # Debug: check if node exists
+            node_exists = self._nodemap.node_exists('PixelFormat')
+            print(f"[DEBUG] PixelFormat node exists: {node_exists}")
+
+            # Debug: print available pixel format entries
+            entries = self._nodemap.get_enum_entries("PixelFormat")
+            print(f"[DEBUG] PixelFormat available entries: {entries}")
 
             print(f"[CAPTURE] === 切换像素格式: 正在设置 {fmt} ===")
             success = self._nodemap.set_enum("PixelFormat", fmt)
@@ -740,6 +756,7 @@ class MainWindow(QMainWindow):
 
             if not success:
                 error_msg = self._nodemap.get_last_error()
+                print(f"[DEBUG] PixelFormat set failed, error: {error_msg}")
                 _logger.error(f"Failed to set PixelFormat to {fmt}: {error_msg}")
                 self.status_bar.show_error(f"Failed to set pixel format: {error_msg}")
                 return
@@ -749,12 +766,14 @@ class MainWindow(QMainWindow):
             time.sleep(0.5)  # Give camera time to process pixel format change
 
             new_fmt = self._nodemap.pixel_format
+            print(f"[DEBUG] PixelFormat after change: old={old_fmt}, requested={fmt}, actual={new_fmt}")
             _logger.debug(f"Pixel format after change: {new_fmt}")
 
             if new_fmt != fmt:
                 _logger.warning(f"Pixel format mismatch: set={fmt}, got={new_fmt}")
+                print(f"[DEBUG] WARNING: Pixel format mismatch!")
 
-            self.status_bar.showMessage(f"Pixel format: {new_fmt}", 2000)
+            print(f"[DEBUG] PixelFormat change complete, device ready for new capture")
 
             # HCG/LCG only available in Mono12 mode
             hcg_available = self._nodemap.is_hcg_available()
@@ -992,18 +1011,25 @@ class MainWindow(QMainWindow):
                 # Get host IP from the network interface (camera subnet)
                 # For 169.254.148.x network, host is 169.254.148.120
                 host_ip_int = self._nodemap.ip_str_to_int("169.254.148.120")
+                print(f"[CAPTURE] GigE配置: 主机IP=169.254.148.120 (hex=0x{host_ip_int:08X})")
+
                 if host_ip_int:
-                    if _CAPTURE_DEBUG:
-                        print(f"[CAPTURE] 设置 GigE 目标IP={self._nodemap.ip_int_to_str(host_ip_int)}")
-                    self._nodemap.set_stream_destination_ip(host_ip_int)
+                    # Check if node exists first
+                    node_exists = self._nodemap.node_exists('GevStreamChannelDestinationAddress')
+                    print(f"[CAPTURE] GevStreamChannelDestinationAddress exists: {node_exists}")
+
+                    if node_exists:
+                        result = self._nodemap.set_stream_destination_ip(host_ip_int)
+                        print(f"[CAPTURE] set_stream_destination_ip result: {result}")
+                    else:
+                        print(f"[CAPTURE] WARNING: GevStreamChannelDestinationAddress node not found, skipping...")
 
                 # GigE diagnostic info
                 dest_ip = self._nodemap.get_stream_destination_ip()
                 cam_ip = self._nodemap.get_camera_ip()
                 cam_ip_str = self._nodemap.ip_int_to_str(cam_ip) if cam_ip else "N/A"
                 dest_ip_str = self._nodemap.ip_int_to_str(dest_ip) if dest_ip else "None"
-                if _CAPTURE_DEBUG:
-                    print(f"[CAPTURE] GigE诊断: 目标IP={dest_ip_str}, 相机IP={cam_ip_str}")
+                print(f"[CAPTURE] GigE诊断: 目标IP={dest_ip_str}, 相机IP={cam_ip_str}")
 
             # Debug: check stream stats before starting capture
             fps, fcount, err, bw = stream.get_stats()
@@ -1047,14 +1073,17 @@ class MainWindow(QMainWindow):
 
             # Start acquisition on camera AFTER thread is ready
             try:
+                print(f"[CAPTURE] 准备发送 AcquisitionStart...")
                 result = self._nodemap.start_acquisition()
+                print(f"[CAPTURE] AcquisitionStart result={result}")
                 if _CAPTURE_DEBUG:
                     print(f"[CAPTURE] 相机开始采集命令已发送, result={result}")
 
                 # Verify acquisition actually started by checking stream stats
                 import time
-                time.sleep(0.5)  # Wait a bit for camera to start sending
+                time.sleep(1.0)  # Wait longer for camera to start sending
                 fps, fcount, err, bw = stream.get_stats()
+                print(f"[CAPTURE] 采集启动后StreamStats: fps={fps:.2f}, frames={fcount}, errors={err}, bw={bw:.2f}")
                 if _CAPTURE_DEBUG:
                     print(f"[CAPTURE] 采集启动后StreamStats: fps={fps:.2f}, frames={fcount}, errors={err}, bw={bw:.2f}")
                     print(f"[CAPTURE] 如果 fps=0 且 bw=0，说明相机没有发送数据！")
@@ -1110,6 +1139,7 @@ class MainWindow(QMainWindow):
 
     def _on_frame_acquired(self, image, min_val, mean_val, max_val, frame_id):
         """Handle acquired frame - display immediately"""
+        print(f"[MAINWINDOW] _on_frame_acquired called: frame_id={frame_id}, min={min_val:.0f}, mean={mean_val:.1f}, max={max_val:.0f}, thread={int(QThread.currentThreadId())}")
         # Check image shape after cross-thread transfer (QueuedConnection can corrupt numpy array)
         img = image
         if len(img.shape) == 1:
@@ -1120,6 +1150,7 @@ class MainWindow(QMainWindow):
             else:
                 print(f"[MAINWINDOW] Frame reshape failed: shape={img.shape}, size={img.size}, expected={expected_pixels}")
                 return
+        print(f"[MAINWINDOW] Calling preview_widget.update_image, img shape={img.shape}")
         self.preview_widget.update_image(img, min_val, mean_val, max_val)
 
     def _on_stats_updated(self, fps, frame_count, saved_count, mean_value):

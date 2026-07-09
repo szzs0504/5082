@@ -1,10 +1,16 @@
 # preview_widget.py
 # Image preview widget with optimized real-time display
 
+import sys
 import numpy as np
 from PyQt5.QtWidgets import QWidget, QLabel, QVBoxLayout
 from PyQt5.QtCore import Qt, QSize
 from PyQt5.QtGui import QPixmap, QImage, QFont
+
+
+def debug(msg):
+    """Print debug message immediately"""
+    print(msg, flush=True)
 
 
 class PreviewWidget(QWidget):
@@ -59,8 +65,13 @@ class PreviewWidget(QWidget):
             mean_value: optional mean gray value
             max_value: optional max gray value
         """
+        debug("[PREVIEW] update_image ENTRY")
+
         if image_array is None:
+            debug("[PREVIEW] image_array is None - returning")
             return
+
+        debug(f"[PREVIEW] shape={image_array.shape}, dtype={image_array.dtype}")
 
         h, w = image_array.shape[:2]
         self._height, self._width = h, w
@@ -82,14 +93,13 @@ class PreviewWidget(QWidget):
                 self._norm_buffer = np.empty((h, w), dtype=np.uint8)
                 self._current_h = h
                 self._current_w = w
+                debug("[PREVIEW] Created new norm_buffer")
 
             # Determine bit depth from max value and normalize to 0-255
             raw_max = int(image_array.max())
             if raw_max > 4095:
-                # 14-bit: right shift 8 to get 0-63 range (16383/256 ≈ 63)
                 shift = 8
             else:
-                # 12-bit: right shift 6 to get 0-63 range (4095/64 ≈ 63)
                 shift = 6
 
             np.right_shift(image_array, shift, out=self._norm_buffer)
@@ -101,19 +111,27 @@ class PreviewWidget(QWidget):
             qimage = QImage(image_bytes, w, h, w * 3, QImage.Format_RGB888)
 
         if qimage.isNull():
-            print(f"[PREVIEW] QImage is null! w={w}, h={h}, bytes_len={len(image_bytes)}")
+            debug("[PREVIEW] QImage is NULL!")
             return
 
         # Create pixmap
         pixmap = QPixmap.fromImage(qimage)
+        debug(f"[PREVIEW] pixmap created: {pixmap.size()}")
 
         # Scale pixmap to fit label while keeping aspect ratio
         label_size = self._image_label.size()
+        debug(f"[PREVIEW] label_size: {label_size.width()} x {label_size.height()}")
         if label_size.width() > 0 and label_size.height() > 0:
             scaled_pixmap = pixmap.scaled(label_size, Qt.KeepAspectRatio, Qt.SmoothTransformation)
             self._image_label.setPixmap(scaled_pixmap)
+            debug(f"[PREVIEW] setPixmap (scaled): {scaled_pixmap.size()}")
         else:
             self._image_label.setPixmap(pixmap)
+            debug(f"[PREVIEW] setPixmap (full): {pixmap.size()}")
+
+        # Update stats display
+        self._update_stats_display()
+        debug("[PREVIEW] EXIT - update complete")
 
     def update_stats(self, fps, frame_count, mean_value=None):
         """Update statistics display"""
