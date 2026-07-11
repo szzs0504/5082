@@ -45,6 +45,8 @@ class ControlPanel(QWidget):
         # ========== 设备区域 ==========
         device_group = QGroupBox("设备")
         device_layout = QVBoxLayout()
+        device_layout.setSpacing(2)
+        device_layout.setContentsMargins(5, 3, 5, 3)
 
         # 刷新按钮
         self.btn_refresh = QPushButton("刷新设备")
@@ -55,7 +57,7 @@ class ControlPanel(QWidget):
         device_layout.addWidget(QLabel("设备列表:"))
         self.list_devices = QListWidget()
         self.list_devices.itemClicked.connect(self._on_device_selected)
-        self.list_devices.setMaximumHeight(60)  # 减小设备列表高度为20%
+        self.list_devices.setFixedHeight(34)  # 固定设备列表高度为15%
         device_layout.addWidget(self.list_devices)
 
         # 连接/断开按钮
@@ -70,6 +72,7 @@ class ControlPanel(QWidget):
         device_layout.addLayout(btn_connect_layout)
 
         device_group.setLayout(device_layout)
+        device_group.setFixedHeight(110)  # 固定设备区域高度为15%
         layout.addWidget(device_group)
 
         # ========== 参数区域 ==========

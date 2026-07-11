@@ -81,7 +81,7 @@ class MainWindow(QMainWindow):
 
         # Left panel - Device and controls
         left_panel = self._create_left_panel()
-        main_layout.addWidget(left_panel, 0)  # Fixed width
+        main_layout.addWidget(left_panel, 0, Qt.AlignLeft)  # Fixed width
 
         # Right panel - Parameters and preview
         right_panel = self._create_right_panel()
@@ -94,13 +94,16 @@ class MainWindow(QMainWindow):
     def _create_left_panel(self) -> QWidget:
         """Create left panel with device list and connection controls"""
         panel = QWidget()
-        panel.setMaximumWidth(280)
-        panel.setMinimumWidth(250)
+        panel.setMaximumWidth(320)
+        panel.setMinimumWidth(300)
         layout = QVBoxLayout(panel)
+        layout.setSpacing(10)  # 各模块之间间距
 
         # Device group
         device_group = QGroupBox("设备")
         device_layout = QVBoxLayout()
+        device_layout.setSpacing(3)
+        device_layout.setContentsMargins(6, 4, 6, 4)
 
         # Refresh button
         self.btn_refresh = QPushButton("刷新设备")
@@ -125,6 +128,7 @@ class MainWindow(QMainWindow):
         device_layout.addLayout(btn_layout)
 
         device_group.setLayout(device_layout)
+        device_group.setFixedHeight(150)  # 设备区域高度
         layout.addWidget(device_group)
 
         # Connection info
@@ -142,14 +146,6 @@ class MainWindow(QMainWindow):
         self.info_group.setLayout(info_layout)
         layout.addWidget(self.info_group)
 
-        layout.addStretch()
-        return panel
-
-    def _create_right_panel(self) -> QWidget:
-        """Create right panel with parameter controls and preview"""
-        panel = QWidget()
-        layout = QVBoxLayout(panel)
-
         # Image Format Control panel
         self.image_format_panel = ImageFormatPanel()
         self.image_format_panel.setEnabled(False)
@@ -162,6 +158,14 @@ class MainWindow(QMainWindow):
 
         # Connect signals
         self._connect_param_signals()
+
+        layout.addStretch()
+        return panel
+
+    def _create_right_panel(self) -> QWidget:
+        """Create right panel with preview"""
+        panel = QWidget()
+        layout = QVBoxLayout(panel)
 
         # Preview widget
         self.preview_widget = PreviewWidget()
