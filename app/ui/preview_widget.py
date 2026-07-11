@@ -3,7 +3,7 @@
 
 import sys
 import numpy as np
-from PyQt5.QtWidgets import QWidget, QLabel, QVBoxLayout
+from PyQt5.QtWidgets import QWidget, QLabel, QVBoxLayout, QToolTip
 from PyQt5.QtCore import Qt, QSize
 from PyQt5.QtGui import QPixmap, QImage, QFont
 
@@ -24,6 +24,7 @@ class PreviewWidget(QWidget):
         self._image_label.setAlignment(Qt.AlignCenter)
         self._image_label.setMinimumSize(640, 480)
         self._image_label.setStyleSheet("background-color: white;")
+        self._image_label.setMouseTracking(True)
 
         # Statistics label
         self._stats_label = QLabel()
@@ -53,6 +54,18 @@ class PreviewWidget(QWidget):
         self._scaled_pixmap = None
         self._last_label_size = QSize(0, 0)
 
+        # Store original image for mouse position lookup
+        self._original_image = None
+
+        # Mouse position tracking
+        self._mouse_x = -1
+        self._mouse_y = -1
+        self._mouse_gray = 0
+
+        # Enable mouse tracking for the widget
+        self.setMouseTracking(True)
+        self._image_label.setMouseTracking(True)
+
         # Stats display
         self._update_stats_display()
 
@@ -75,6 +88,7 @@ class PreviewWidget(QWidget):
 
         h, w = image_array.shape[:2]
         self._height, self._width = h, w
+        self._original_image = image_array
 
         if min_value is not None:
             self._min_value = min_value
@@ -159,10 +173,54 @@ class PreviewWidget(QWidget):
         )
         self._stats_label.setText(stats_text)
 
+    def mouseMoveEvent(self, event):
+        """Handle mouse move to show pixel gray value"""
+        if self._original_image is None:
+            super().mouseMoveEvent(event)
+            return
+
+        # Get position relative to image label
+        pos = self._image_label.mapFrom(self, event.pos())
+        pixmap = self._image_label.pixmap()
+        if pixmap is None or pixmap.isNull():
+            super().mouseMoveEvent(event)
+            return
+
+        # Calculate scale factor (image may be scaled to fit label)
+        pixmap_size = pixmap.size()
+        scale_x = self._width / pixmap_size.width() if pixmap_size.width() > 0 else 1
+        scale_y = self._height / pixmap_size.height() if pixmap_size.height() > 0 else 1
+
+        # Convert mouse position to image coordinates
+        img_x = int(pos.x() * scale_x)
+        img_y = int(pos.y() * scale_y)
+
+        # Check bounds
+        if 0 <= img_x < self._width and 0 <= img_y < self._height:
+            self._mouse_x = img_x
+            self._mouse_y = img_y
+            self._mouse_gray = float(self._original_image[img_y, img_x])
+            # Show tooltip near mouse position
+            tooltip_text = f"({img_x}, {img_y})\n灰度: {self._mouse_gray:.0f}"
+            QToolTip.showText(event.globalPos(), tooltip_text, self)
+            self._update_stats_display()
+
+        super().mouseMoveEvent(event)
+
+    def leaveEvent(self, event):
+        """Handle mouse leaving the widget"""
+        self._mouse_x = -1
+        self._mouse_y = -1
+        self._update_stats_display()
+        super().leaveEvent(event)
+
     def clear(self):
         """Clear the display"""
         self._image_label.clear()
         self._scaled_pixmap = None
+        self._original_image = None
+        self._mouse_x = -1
+        self._mouse_y = -1
         self._fps = 0.0
         self._frame_count = 0
         self._min_value = 0.0
