@@ -196,7 +196,7 @@ class Device:
 class DeviceDiscovery:
     """Wrapper for device discovery"""
 
-    def __init__(self, device_type=0):
+    def __init__(self, device_type=1):
         """
         Create device discovery
 
@@ -205,6 +205,7 @@ class DeviceDiscovery:
         """
         self._handle = bindings.CreateDeviceDiscovery(device_type)
         self._devices = []
+        self._device_type = device_type
 
     @property
     def handle(self):
@@ -242,11 +243,21 @@ class DeviceDiscovery:
         count = bindings.DiscoveryGetDeviceCount(self._handle)
 
         # Get device info list
+        # IMPORTANT: Must clone the device info handle - the original handle
+        # from DiscoveryGetDeviceInfo may not be independently usable
         self._devices = []
         for i in range(count):
             info_handle = bindings.DiscoveryGetDeviceInfo(self._handle, i)
             if info_handle:
-                self._devices.append(DeviceInfo(info_handle))
+                # Clone the handle to get an independent device info
+                cloned_handle = bindings.DeviceInfoClone(info_handle)
+                if cloned_handle:
+                    self._devices.append(DeviceInfo(cloned_handle))
+                    # Also destroy the original handle
+                    bindings.DestroyDeviceInfo(info_handle)
+                else:
+                    # Fallback: use original handle if clone fails
+                    self._devices.append(DeviceInfo(info_handle))
 
         return self._devices
 

@@ -55,6 +55,7 @@ class ControlPanel(QWidget):
         device_layout.addWidget(QLabel("设备列表:"))
         self.list_devices = QListWidget()
         self.list_devices.itemClicked.connect(self._on_device_selected)
+        self.list_devices.setMaximumHeight(60)  # 减小设备列表高度为20%
         device_layout.addWidget(self.list_devices)
 
         # 连接/断开按钮
@@ -118,7 +119,7 @@ class ControlPanel(QWidget):
         # 帧率（实时采集模式）
         self.spin_frame_rate = QDoubleSpinBox()
         self.spin_frame_rate.setRange(1.0, 1000.0)
-        self.spin_frame_rate.setValue(100.0)
+        self.spin_frame_rate.setValue(30.0)
         self.spin_frame_rate.setSuffix(" Hz")
         self.spin_frame_rate.setEnabled(False)
         self.spin_frame_rate.valueChanged.connect(self._on_frame_rate_changed)

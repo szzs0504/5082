@@ -95,14 +95,17 @@ class PreviewWidget(QWidget):
                 self._current_w = w
                 debug("[PREVIEW] Created new norm_buffer")
 
-            # Determine bit depth from max value and normalize to 0-255
-            raw_max = int(image_array.max())
-            if raw_max > 4095:
-                shift = 8
+            # Min-max auto-contrast stretch to 0-255
+            raw_min = min_value if min_value is not None else image_array.min()
+            raw_max = max_value if max_value is not None else image_array.max()
+            if raw_max > raw_min:
+                # Linear stretch from [raw_min, raw_max] to [0, 255]
+                scale = 255.0 / (raw_max - raw_min)
+                temp = (image_array.astype(np.float32) - raw_min) * scale
+                np.clip(temp, 0, 255, out=temp)
+                self._norm_buffer[:] = temp.astype(np.uint8)
             else:
-                shift = 6
-
-            np.right_shift(image_array, shift, out=self._norm_buffer)
+                self._norm_buffer.fill(0 if raw_max == 0 else 255)
             image_bytes = self._norm_buffer.tobytes()
             qimage = QImage(image_bytes, w, h, w, QImage.Format_Grayscale8)
         else:
@@ -139,6 +142,13 @@ class PreviewWidget(QWidget):
         self._frame_count = frame_count
         if mean_value is not None:
             self._mean_value = mean_value
+        self._update_stats_display()
+
+    def update_image_stats(self, min_value, mean_value, max_value):
+        """Update image statistics display"""
+        self._min_value = min_value
+        self._mean_value = mean_value
+        self._max_value = max_value
         self._update_stats_display()
 
     def _update_stats_display(self):

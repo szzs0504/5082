@@ -1,0 +1,6 @@
+__pycache__/
+*.pyc
+*.pyo
+capture/
+*.tiff
+.DS_Store
