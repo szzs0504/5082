@@ -33,6 +33,7 @@ class AcquisitionMode(Enum):
     """Acquisition mode"""
     REALTIME = 'realtime'      # Continuous capture, display only
     CAPTURE_N = 'capture_n'    # Capture N frames and save
+    ACCUMULATE_N = 'accumulate_n'  # Accumulate N frames and save result
     CONTINUOUS_SAVE = 'continuous_save'  # Continuous capture and save
 
 
@@ -128,6 +129,7 @@ class CaptureThread(QThread):
     stats_updated = pyqtSignal(float, int, int, float, float, float, float)
     error_occurred = pyqtSignal(str)
     saving_complete = pyqtSignal(int)
+    accumulation_complete = pyqtSignal(object)
     acquisition_complete = pyqtSignal()
 
     def __init__(self, stream: Stream, nodemap, config: CaptureConfig = None):
@@ -155,6 +157,10 @@ class CaptureThread(QThread):
         # For N-frame capture
         self._capture_count = 0
         self._saving_active = False
+
+        # For N-frame accumulation
+        self._accumulation_buffer = None
+        self._accumulation_count = 0
 
         # Image dimensions
         self._img_width = 0
@@ -334,17 +340,51 @@ class CaptureThread(QThread):
         need_save = self._saving_active and self._config.save_dir and \
                     (self._config.capture_count == 0 or self._stats.saved_count < self._config.capture_count)
 
+        # For ACCUMULATE_N mode, we always need to copy the image
+        need_copy = need_display or need_save or (self._config.mode == AcquisitionMode.ACCUMULATE_N)
+
         if self._debug and self._saving_active:
             print(f"[CAPTURE] need_save={need_save}, saved={self._stats.saved_count}/{self._config.capture_count}")
 
-        if need_display or need_save:
-            # Single copy serves both purposes
+        img_copy = None
+        if need_copy:
+            # Single copy serves all purposes
             try:
                 img_copy = img.copy()
             except Exception as e:
                 _logger.error(f"Failed to copy image: {e}")
                 return
 
+        # Handle N-frame accumulation (always do this when in accumulate mode)
+        if self._config.mode == AcquisitionMode.ACCUMULATE_N and img_copy is not None:
+            if self._accumulation_buffer is None:
+                self._accumulation_buffer = img_copy.astype(np.float64)
+                self._accumulation_count = 1
+            else:
+                self._accumulation_buffer += img_copy
+                self._accumulation_count += 1
+
+            # Emit stats to update progress bar
+            self.stats_updated.emit(
+                self._stats.fps,
+                self._accumulation_count,
+                self._accumulation_count,
+                self._stats.bandwidth,
+                min_val,
+                mean_val,
+                max_val
+            )
+
+            # Check if accumulation complete
+            if self._accumulation_count >= self._config.capture_count > 0:
+                self._running = False
+                # Emit accumulated image
+                self.accumulation_complete.emit(self._accumulation_buffer)
+                self._accumulation_buffer = None
+                self._accumulation_count = 0
+                return  # Skip further processing
+
+        if img_copy is not None:
             if need_display:
                 self._last_emit_time = current_time
                 try:
@@ -355,12 +395,6 @@ class CaptureThread(QThread):
 
             if need_save:
                 self._save_queue.put((img_copy, self._stats.saved_count))
-
-        # Check if N-frame capture is complete
-        if self._config.mode == AcquisitionMode.CAPTURE_N:
-            if self._stats.frame_count >= self._config.capture_count > 0:
-                self._running = False
-                self.acquisition_complete.emit()
 
         # Check if N-frame capture is complete
         if self._config.mode == AcquisitionMode.CAPTURE_N:

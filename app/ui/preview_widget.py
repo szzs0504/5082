@@ -3,9 +3,9 @@
 
 import sys
 import numpy as np
-from PyQt5.QtWidgets import QWidget, QLabel, QVBoxLayout, QToolTip
-from PyQt5.QtCore import Qt, QSize
-from PyQt5.QtGui import QPixmap, QImage, QFont
+from PyQt5.QtWidgets import QWidget, QLabel, QVBoxLayout, QToolTip, QMenu
+from PyQt5.QtCore import Qt, QSize, QPoint
+from PyQt5.QtGui import QPixmap, QImage, QFont, QTransform
 
 
 def debug(msg):
@@ -62,9 +62,17 @@ class PreviewWidget(QWidget):
         self._mouse_y = -1
         self._mouse_gray = 0
 
+        # Zoom and pan
+        self._zoom_factor = 1.0
+        self._pan_offset = QPoint(0, 0)
+        self._is_panning = False
+        self._last_mouse_pos = QPoint(0, 0)
+
         # Enable mouse tracking for the widget
         self.setMouseTracking(True)
         self._image_label.setMouseTracking(True)
+        self.setContextMenuPolicy(Qt.CustomContextMenu)
+        self.customContextMenuRequested.connect(self._show_context_menu)
 
         # Stats display
         self._update_stats_display()
@@ -139,9 +147,17 @@ class PreviewWidget(QWidget):
         label_size = self._image_label.size()
         debug(f"[PREVIEW] label_size: {label_size.width()} x {label_size.height()}")
         if label_size.width() > 0 and label_size.height() > 0:
-            scaled_pixmap = pixmap.scaled(label_size, Qt.KeepAspectRatio, Qt.SmoothTransformation)
-            self._image_label.setPixmap(scaled_pixmap)
-            debug(f"[PREVIEW] setPixmap (scaled): {scaled_pixmap.size()}")
+            if self._zoom_factor == 1.0:
+                # Fit to window mode
+                scaled_pixmap = pixmap.scaled(label_size, Qt.KeepAspectRatio, Qt.SmoothTransformation)
+                self._image_label.setPixmap(scaled_pixmap)
+                debug(f"[PREVIEW] setPixmap (fit): {scaled_pixmap.size()}")
+            else:
+                # Zoomed mode - apply zoom, then scale
+                zoomed_size = pixmap.size() * self._zoom_factor
+                scaled_pixmap = pixmap.scaled(zoomed_size, Qt.KeepAspectRatio, Qt.SmoothTransformation)
+                self._image_label.setPixmap(scaled_pixmap)
+                debug(f"[PREVIEW] setPixmap (zoom {self._zoom_factor:.1f}x): {scaled_pixmap.size()}")
         else:
             self._image_label.setPixmap(pixmap)
             debug(f"[PREVIEW] setPixmap (full): {pixmap.size()}")
@@ -232,6 +248,7 @@ class PreviewWidget(QWidget):
         self._current_h = 0
         self._current_w = 0
         self._last_label_size = QSize(0, 0)
+        self._zoom_factor = 1.0
         self._update_stats_display()
 
     def resizeEvent(self, event):
@@ -239,3 +256,37 @@ class PreviewWidget(QWidget):
         super().resizeEvent(event)
         self._last_label_size = QSize(0, 0)
         self._scaled_pixmap = None
+
+    def wheelEvent(self, event):
+        """Handle mouse wheel for zoom"""
+        if self._original_image is None:
+            super().wheelEvent(event)
+            return
+
+        # Get zoom delta
+        delta = event.angleDelta().y()
+        if delta > 0:
+            self._zoom_factor *= 1.1  # Zoom in
+        else:
+            self._zoom_factor /= 1.1  # Zoom out
+
+        # Clamp zoom factor
+        self._zoom_factor = max(0.1, min(10.0, self._zoom_factor))
+
+        # Redisplay image with new zoom
+        if self._original_image is not None:
+            self.update_image(self._original_image, self._min_value, self._mean_value, self._max_value)
+
+    def _show_context_menu(self, pos):
+        """Show context menu for zoom options"""
+        menu = QMenu(self)
+        fit_action = menu.addAction("适应窗口")
+        fit_action.triggered.connect(self._fit_to_window)
+        menu.exec_(self.mapToGlobal(pos))
+
+    def _fit_to_window(self):
+        """Reset zoom to fit window"""
+        self._zoom_factor = 1.0
+        if self._original_image is not None:
+            self.update_image(self._original_image, self._min_value, self._mean_value, self._max_value)
+

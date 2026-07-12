@@ -1,7 +1,7 @@
 # acquisition.py - Acquisition Control panel
 from PyQt5.QtWidgets import (QWidget, QVBoxLayout, QHBoxLayout, QPushButton,
                               QSpinBox, QLineEdit, QFileDialog, QProgressBar,
-                              QLabel, QGroupBox)
+                              QLabel, QGroupBox, QCheckBox)
 from PyQt5.QtCore import pyqtSignal, Qt
 
 
@@ -12,22 +12,27 @@ class AcquisitionPanel(QWidget):
     Controls:
         - Start/Stop acquisition
         - Capture N frames
+        - Accumulate N frames
         - Save directory selection
         - Progress display
 
     Signals:
         realtime_clicked: () - Start realtime acquisition
         capture_n_clicked: () - Start N-frame capture
+        accumulate_n_clicked: () - Accumulate N frames
         stop_clicked: () - Stop acquisition
         save_path_changed: (str) - Save directory changed
         capture_count_changed: (int) - Capture count changed
+        accumulate_count_changed: (int) - Accumulation count changed
     """
 
     realtime_clicked = pyqtSignal()
     capture_n_clicked = pyqtSignal()
+    accumulate_n_clicked = pyqtSignal()
     stop_clicked = pyqtSignal()
     save_path_changed = pyqtSignal(str)
     capture_count_changed = pyqtSignal(int)
+    accumulate_count_changed = pyqtSignal(int)
 
     def __init__(self, parent=None):
         super().__init__(parent)
@@ -44,18 +49,22 @@ class AcquisitionPanel(QWidget):
         btn_layout = QHBoxLayout()
         self.btn_realtime = QPushButton("实时采集")
         self.btn_capture_n = QPushButton("保存N帧")
+        self.btn_accumulate_n = QPushButton("累加N帧")
         self.btn_stop = QPushButton("停止")
 
         self.btn_realtime.clicked.connect(self.realtime_clicked.emit)
         self.btn_capture_n.clicked.connect(self.capture_n_clicked.emit)
+        self.btn_accumulate_n.clicked.connect(self.accumulate_n_clicked.emit)
         self.btn_stop.clicked.connect(self.stop_clicked.emit)
 
         self.btn_stop.setEnabled(False)
         self.btn_realtime.setEnabled(False)
         self.btn_capture_n.setEnabled(False)
+        self.btn_accumulate_n.setEnabled(False)
 
         btn_layout.addWidget(self.btn_realtime)
         btn_layout.addWidget(self.btn_capture_n)
+        btn_layout.addWidget(self.btn_accumulate_n)
         btn_layout.addWidget(self.btn_stop)
         layout.addLayout(btn_layout)
 
@@ -69,6 +78,17 @@ class AcquisitionPanel(QWidget):
         count_layout.addWidget(self.spin_count)
         count_layout.addStretch()
         layout.addLayout(count_layout)
+
+        # Accumulate count
+        acc_layout = QHBoxLayout()
+        acc_layout.addWidget(QLabel("累加数量:"))
+        self.spin_accumulate = QSpinBox()
+        self.spin_accumulate.setRange(2, 1000)
+        self.spin_accumulate.setValue(10)
+        self.spin_accumulate.valueChanged.connect(self._on_accumulate_count_changed)
+        acc_layout.addWidget(self.spin_accumulate)
+        acc_layout.addStretch()
+        layout.addLayout(acc_layout)
 
         # Save path
         path_layout = QHBoxLayout()
@@ -97,6 +117,9 @@ class AcquisitionPanel(QWidget):
     def _on_count_changed(self, value: int):
         self.capture_count_changed.emit(value)
 
+    def _on_accumulate_count_changed(self, value: int):
+        self.accumulate_count_changed.emit(value)
+
     def _on_path_changed(self, text: str):
         self.save_path_changed.emit(text)
 
@@ -116,19 +139,25 @@ class AcquisitionPanel(QWidget):
         self.btn_realtime.setEnabled(connected)
         # Capture N only enabled when realtime is running
         self.btn_capture_n.setEnabled(False)
+        # Accumulate N enabled when connected (works independently)
+        self.btn_accumulate_n.setEnabled(connected)
 
     def set_capturing(self, capturing: bool):
         """Set capturing state"""
         self._capturing = capturing
         self.btn_realtime.setEnabled(not capturing)
         self.btn_stop.setEnabled(capturing)
-        # Capture N only enabled during realtime
+        # Capture N only enabled when not capturing
         self.btn_capture_n.setEnabled(not capturing)
+        # Accumulate N always enabled when connected (independent operation)
+        self.btn_accumulate_n.setEnabled(self._connected)
 
     def set_realtime_mode(self, enabled: bool):
         """Enable/disable capture N button based on realtime mode"""
         # Capture N only works during realtime acquisition
         self.btn_capture_n.setEnabled(enabled and self._connected)
+        # Accumulate N always enabled when connected (independent mode)
+        # Don't change accumulate_n state when realtime mode changes
 
     def show_progress(self, total: int):
         """Show progress bar with total count"""
@@ -155,3 +184,7 @@ class AcquisitionPanel(QWidget):
     def get_capture_count(self) -> int:
         """Get capture count"""
         return self.spin_count.value()
+
+    def get_accumulate_count(self) -> int:
+        """Get accumulate count"""
+        return self.spin_accumulate.value()

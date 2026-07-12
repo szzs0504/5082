@@ -4,6 +4,7 @@ import sys
 import logging
 import time
 import threading
+import numpy as np
 
 from PyQt5.QtWidgets import (QMainWindow, QWidget, QHBoxLayout, QVBoxLayout,
                               QMessageBox, QListWidget, QPushButton, QLabel,
@@ -185,6 +186,7 @@ class MainWindow(QMainWindow):
         # Acquisition panel
         self.acquisition_panel.realtime_clicked.connect(self._on_realtime)
         self.acquisition_panel.capture_n_clicked.connect(self._on_save_n)
+        self.acquisition_panel.accumulate_n_clicked.connect(self._on_accumulate_n)
         self.acquisition_panel.stop_clicked.connect(self._on_stop)
 
     # ==================== Device Discovery ====================
@@ -632,6 +634,81 @@ class MainWindow(QMainWindow):
                 self.acquisition_panel.show_progress(capture_count)
                 self.acquisition_panel.set_capturing(True)
                 self.status_bar.showMessage(f"正在采集并保存 {capture_count} 帧...")
+
+    def _on_accumulate_n(self):
+        """Handle accumulate N frames button click"""
+        if not self._camera:
+            self.status_bar.show_error("设备未连接")
+            return
+
+        accumulate_count = self.acquisition_panel.get_accumulate_count()
+        save_path = self.acquisition_panel.get_save_path()
+
+        _logger.info(f"Starting accumulate {accumulate_count} frames")
+
+        # Check if stream exists
+        if not self._camera.stream:
+            stream = self._camera.create_stream()
+            if not stream:
+                self.status_bar.show_error("创建流失败")
+                return
+
+        # Configure stream
+        stream = self._camera.stream
+        stream.set_retrieve_mode(stream.LATEST_MODE)
+
+        # Create capture thread with accumulation config
+        config = CaptureConfig(
+            mode=AcquisitionMode.ACCUMULATE_N,
+            save_dir=save_path,
+            capture_count=accumulate_count,
+            frame_rate_limit=0,
+            pixel_format=self._camera.get_pixel_format()
+        )
+
+        self._capture_thread = CaptureThread(stream, self._camera.nodemap, config)
+        self._capture_thread.frame_acquired.connect(self._on_frame_acquired, Qt.QueuedConnection)
+        self._capture_thread.stats_updated.connect(self._on_stats_updated, Qt.QueuedConnection)
+        self._capture_thread.error_occurred.connect(self._on_capture_error, Qt.QueuedConnection)
+        self._capture_thread.accumulation_complete.connect(self._on_accumulation_complete)
+        self._capture_thread.start()
+
+        self._camera.start_acquisition()
+
+        self.acquisition_panel.show_progress(accumulate_count)
+        self.acquisition_panel.set_capturing(True)
+        self.status_bar.showMessage(f"正在累加 {accumulate_count} 帧...")
+
+    def _on_accumulation_complete(self, accumulated_img):
+        """Handle accumulation complete"""
+        _logger.info("Accumulation complete")
+
+        # Display accumulated image in preview
+        min_val = float(np.min(accumulated_img))
+        mean_val = float(np.mean(accumulated_img))
+        max_val = float(np.max(accumulated_img))
+        self.preview_widget.update_image(accumulated_img, min_val, mean_val, max_val)
+
+        # Save accumulated image
+        save_path = self.acquisition_panel.get_save_path()
+        try:
+            import os
+            from datetime import datetime
+            if not os.path.exists(save_path):
+                os.makedirs(save_path, exist_ok=True)
+            timestamp = datetime.now().strftime("%Y%m%d_%H%M%S_%f")
+            filename = f"{timestamp}_accumulated.tiff"
+            filepath = os.path.join(save_path, filename)
+            import tifffile
+            tifffile.imwrite(filepath, accumulated_img)
+            _logger.info(f"Accumulated image saved: {filepath}")
+            self.status_bar.showMessage(f"累加完成，已保存: {filename}", 5000)
+        except Exception as e:
+            _logger.error(f"Failed to save accumulated image: {e}")
+            self.status_bar.show_error(f"保存失败: {e}")
+
+        self.acquisition_panel.hide_progress()
+        self.acquisition_panel.set_capturing(False)
 
     def _on_saving_complete(self, saved_count):
         """Handle saving complete"""
