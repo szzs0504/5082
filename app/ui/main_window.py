@@ -8,7 +8,7 @@ import numpy as np
 
 from PyQt5.QtWidgets import (QMainWindow, QWidget, QHBoxLayout, QVBoxLayout,
                               QMessageBox, QListWidget, QPushButton, QLabel,
-                              QGroupBox, QFormLayout)
+                              QGroupBox, QFormLayout, QCheckBox)
 from PyQt5.QtCore import QThread, QTimer, pyqtSignal, Qt
 
 # Add parent directory to path for imports
@@ -17,6 +17,7 @@ sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 from core import Camera, AcquisitionTask, AcquisitionMode, CameraState
 from core.acquisition import CaptureThread, CaptureConfig
 from ui.preview_widget import PreviewWidget
+from ui.profile_widget import ProfileWidget
 from ui.status_bar import StatusBar
 from ui.widgets.image_format import ImageFormatPanel
 from ui.widgets.acquisition import AcquisitionPanel
@@ -95,8 +96,8 @@ class MainWindow(QMainWindow):
     def _create_left_panel(self) -> QWidget:
         """Create left panel with device list and connection controls"""
         panel = QWidget()
-        panel.setMaximumWidth(320)
-        panel.setMinimumWidth(300)
+        panel.setMaximumWidth(420)
+        panel.setMinimumWidth(390)
         layout = QVBoxLayout(panel)
         layout.setSpacing(10)  # 各模块之间间距
 
@@ -164,15 +165,32 @@ class MainWindow(QMainWindow):
         return panel
 
     def _create_right_panel(self) -> QWidget:
-        """Create right panel with preview"""
+        """Create right panel with preview and profile"""
         panel = QWidget()
         layout = QVBoxLayout(panel)
 
-        # Preview widget
+        # Profile toggle
+        self.check_show_profile = QCheckBox("显示曲线")
+        self.check_show_profile.setChecked(True)
+        self.check_show_profile.stateChanged.connect(self._on_profile_toggled)
+        layout.addWidget(self.check_show_profile)
+
+        # Preview and profile in horizontal layout
+        preview_layout = QHBoxLayout()
         self.preview_widget = PreviewWidget()
-        layout.addWidget(self.preview_widget, 1)  # Stretches
+        preview_layout.addWidget(self.preview_widget, 1)  # Stretches
+
+        # Profile widget
+        self.profile_widget = ProfileWidget()
+        preview_layout.addWidget(self.profile_widget)
+
+        layout.addLayout(preview_layout)
 
         return panel
+
+    def _on_profile_toggled(self, state):
+        """Toggle profile widget visibility"""
+        self.profile_widget.setVisible(state == Qt.Checked)
 
     def _connect_param_signals(self):
         """Connect parameter panel signals to handlers"""
@@ -826,6 +844,7 @@ class MainWindow(QMainWindow):
                     image = image.reshape((self._camera.height, self._camera.width))
 
             self.preview_widget.update_image(image, min_val, mean_val, max_val)
+            self.profile_widget.update_profile(image)
         except Exception as e:
             _logger.error(f"Frame display error: {e}")
 
