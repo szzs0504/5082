@@ -182,6 +182,7 @@ class MainWindow(QMainWindow):
         self.image_format_panel.analog_gain_changed.connect(self._on_analog_gain_changed)
         self.image_format_panel.exposure_changed.connect(self._on_exposure_changed)
         self.image_format_panel.frame_rate_changed.connect(self._on_frame_rate_changed)
+        self.image_format_panel.trig_mode_changed.connect(self._on_trig_mode_changed)
 
         # Acquisition panel
         self.acquisition_panel.realtime_clicked.connect(self._on_realtime)
@@ -514,6 +515,48 @@ class MainWindow(QMainWindow):
             _logger.error(f"Frame rate error: {e}")
             self.status_bar.show_error(f"帧率设置失败: {e}")
 
+    def _on_trig_mode_changed(self, mode: str):
+        """Handle trigger mode change"""
+        if not self._camera or not self._camera.nodemap:
+            self.status_bar.show_error("相机未连接")
+            return
+
+        try:
+            # First check if node exists
+            exists = self._camera.nodemap.node_exists('TrigMode')
+            _logger.info(f"TrigMode node exists: {exists}")
+
+            # Check TLParamsLocked status
+            tl_locked = self._camera.nodemap.get_int('TLParamsLocked')
+            _logger.info(f"TLParamsLocked = {tl_locked}")
+
+            # If locked, try to unlock
+            if tl_locked and tl_locked > 0:
+                _logger.info("Unlocking TLParamsLocked...")
+                self._camera.nodemap.set_int('TLParamsLocked', 0)
+
+            # Get current value
+            current = self._camera.nodemap.get_enum('TrigMode')
+            _logger.info(f"TrigMode current value: {current}")
+
+            # Try setting
+            _logger.info(f"Trying to set TrigMode={mode}")
+            success = self._camera.nodemap.set_enum('TrigMode', mode)
+            _logger.info(f"set_enum result: {success}")
+
+            if success:
+                new_value = self._camera.nodemap.get_enum('TrigMode')
+                _logger.info(f"TrigMode after set: {new_value}")
+                self.status_bar.showMessage(f"触发模式: {mode}", 2000)
+            else:
+                error = self._camera.nodemap.get_last_error()
+                _logger.error(f"TrigMode set failed, error: {error}")
+                self.status_bar.show_error(f"触发模式设置失败: {error}")
+
+        except Exception as e:
+            _logger.error(f"Trigger mode error: {e}")
+            self.status_bar.show_error(f"触发模式设置失败: {e}")
+
     # ==================== Acquisition Control ====================
 
     def _on_realtime(self):
@@ -576,6 +619,8 @@ class MainWindow(QMainWindow):
                 self._realtime_mode = True
                 self.acquisition_panel.set_capturing(True)
                 self.acquisition_panel.set_realtime_mode(True)
+                # Temporarily disable trigger mode lock
+                # self.image_format_panel.set_trig_mode_enabled(False)
                 self.status_bar.showMessage("实时采集中...")
 
             except Exception as e:
@@ -633,6 +678,8 @@ class MainWindow(QMainWindow):
 
                 self.acquisition_panel.show_progress(capture_count)
                 self.acquisition_panel.set_capturing(True)
+                # Temporarily disable trigger mode lock
+                # self.image_format_panel.set_trig_mode_enabled(False)
                 self.status_bar.showMessage(f"正在采集并保存 {capture_count} 帧...")
 
     def _on_accumulate_n(self):
@@ -677,6 +724,8 @@ class MainWindow(QMainWindow):
 
         self.acquisition_panel.show_progress(accumulate_count)
         self.acquisition_panel.set_capturing(True)
+        # Temporarily disable trigger mode lock
+        # self.image_format_panel.set_trig_mode_enabled(False)
         self.status_bar.showMessage(f"正在累加 {accumulate_count} 帧...")
 
     def _on_accumulation_complete(self, accumulated_img):
@@ -743,6 +792,8 @@ class MainWindow(QMainWindow):
         self.acquisition_panel.set_capturing(False)
         self.acquisition_panel.set_realtime_mode(False)
         self.acquisition_panel.hide_progress()
+        # Temporarily disable trigger mode lock
+        # self.image_format_panel.set_trig_mode_enabled(True)
         self.status_bar.showMessage("已停止", 2000)
 
     def _cleanup_capture_thread(self, thread):

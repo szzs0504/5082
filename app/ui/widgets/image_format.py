@@ -262,3 +262,8 @@ class ImageFormatPanel(QWidget):
         self.radio_int_trig.setEnabled(enabled)
         self.radio_ext_trig.setEnabled(enabled)
         # Analog gain enabled state is managed separately
+
+    def set_trig_mode_enabled(self, enabled: bool):
+        """Enable/disable trigger mode controls"""
+        self.radio_int_trig.setEnabled(enabled)
+        self.radio_ext_trig.setEnabled(enabled)

@@ -63,30 +63,32 @@ class AcquisitionPanel(QWidget):
         self.btn_accumulate_n.setEnabled(False)
 
         btn_layout.addWidget(self.btn_realtime)
-        btn_layout.addWidget(self.btn_capture_n)
-        btn_layout.addWidget(self.btn_accumulate_n)
         btn_layout.addWidget(self.btn_stop)
         layout.addLayout(btn_layout)
 
-        # Capture count
+        # Capture count with button
         count_layout = QHBoxLayout()
         count_layout.addWidget(QLabel("采集数量:"))
         self.spin_count = QSpinBox()
         self.spin_count.setRange(1, 10000)
-        self.spin_count.setValue(100)
+        self.spin_count.setValue(10)
+        self.spin_count.setFixedWidth(80)
         self.spin_count.valueChanged.connect(self._on_count_changed)
         count_layout.addWidget(self.spin_count)
+        count_layout.addWidget(self.btn_capture_n)
         count_layout.addStretch()
         layout.addLayout(count_layout)
 
-        # Accumulate count
+        # Accumulate count with button
         acc_layout = QHBoxLayout()
         acc_layout.addWidget(QLabel("累加数量:"))
         self.spin_accumulate = QSpinBox()
         self.spin_accumulate.setRange(2, 1000)
         self.spin_accumulate.setValue(10)
+        self.spin_accumulate.setFixedWidth(80)
         self.spin_accumulate.valueChanged.connect(self._on_accumulate_count_changed)
         acc_layout.addWidget(self.spin_accumulate)
+        acc_layout.addWidget(self.btn_accumulate_n)
         acc_layout.addStretch()
         layout.addLayout(acc_layout)
 
