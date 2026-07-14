@@ -470,7 +470,20 @@ class MainWindow(QMainWindow):
             return
 
         try:
+            # Check and unlock TLParamsLocked if needed
+            try:
+                tl_locked = self._camera.nodemap.get_int('TLParamsLocked')
+                if tl_locked and tl_locked > 0:
+                    self._camera.nodemap.set_int('TLParamsLocked', 0)
+            except:
+                pass
+
             success = self._camera.nodemap.set_enum('ConversionGain', mode)
+            if not success:
+                import time
+                time.sleep(0.1)
+                success = self._camera.nodemap.set_enum('ConversionGain', mode)
+
             if success:
                 self.status_bar.showMessage(f"增益模式: {mode}", 2000)
             else:
@@ -486,7 +499,21 @@ class MainWindow(QMainWindow):
             return
 
         try:
+            # Check and unlock TLParamsLocked if needed
+            try:
+                tl_locked = self._camera.nodemap.get_int('TLParamsLocked')
+                if tl_locked and tl_locked > 0:
+                    self._camera.nodemap.set_int('TLParamsLocked', 0)
+            except:
+                pass
+
+            # Retry setting analog gain in case of timing issues
             success = self._camera.nodemap.set_enum('AnalogGain', level)
+            if not success:
+                import time
+                time.sleep(0.1)
+                success = self._camera.nodemap.set_enum('AnalogGain', level)
+
             if success:
                 self.status_bar.showMessage(f"增益档位: {level}", 2000)
             else:
@@ -637,8 +664,8 @@ class MainWindow(QMainWindow):
                 self._realtime_mode = True
                 self.acquisition_panel.set_capturing(True)
                 self.acquisition_panel.set_realtime_mode(True)
-                # Temporarily disable trigger mode lock
-                # self.image_format_panel.set_trig_mode_enabled(False)
+                # Disable pixel format switching during acquisition
+                self.image_format_panel.set_pixel_format_enabled(False)
                 self.status_bar.showMessage("实时采集中...")
 
             except Exception as e:
@@ -696,8 +723,8 @@ class MainWindow(QMainWindow):
 
                 self.acquisition_panel.show_progress(capture_count)
                 self.acquisition_panel.set_capturing(True)
-                # Temporarily disable trigger mode lock
-                # self.image_format_panel.set_trig_mode_enabled(False)
+                # Disable pixel format switching during acquisition
+                self.image_format_panel.set_pixel_format_enabled(False)
                 self.status_bar.showMessage(f"正在采集并保存 {capture_count} 帧...")
 
     def _on_accumulate_n(self):
@@ -742,8 +769,8 @@ class MainWindow(QMainWindow):
 
         self.acquisition_panel.show_progress(accumulate_count)
         self.acquisition_panel.set_capturing(True)
-        # Temporarily disable trigger mode lock
-        # self.image_format_panel.set_trig_mode_enabled(False)
+        # Disable pixel format switching during acquisition
+        self.image_format_panel.set_pixel_format_enabled(False)
         self.status_bar.showMessage(f"正在累加 {accumulate_count} 帧...")
 
     def _on_accumulation_complete(self, accumulated_img):
@@ -810,8 +837,8 @@ class MainWindow(QMainWindow):
         self.acquisition_panel.set_capturing(False)
         self.acquisition_panel.set_realtime_mode(False)
         self.acquisition_panel.hide_progress()
-        # Temporarily disable trigger mode lock
-        # self.image_format_panel.set_trig_mode_enabled(True)
+        # Re-enable pixel format switching when stopped
+        self.image_format_panel.set_pixel_format_enabled(True)
         self.status_bar.showMessage("已停止", 2000)
 
     def _cleanup_capture_thread(self, thread):

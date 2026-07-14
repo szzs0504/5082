@@ -163,15 +163,37 @@ class ImageFormatPanel(QWidget):
 
     def _on_gain_mode_changed(self, id: int):
         mode = "LCG" if id == 0 else "HCG"
+        # Reset analog gain to GainX1 when switching conversion gain mode
+        self.combo_analog_gain.setCurrentText("GainX1")
         self.conversion_gain_changed.emit(mode)
 
     def _on_analog_gain_changed(self, text: str):
         self.analog_gain_changed.emit(text)
 
     def _on_exposure_changed(self, value: float):
+        """Handle exposure time change - adjust frame rate limit if needed"""
+        # Calculate max frame rate based on exposure time
+        # Frame period must be >= exposure time, so max_fps <= 1000/exposure_time
+        if value > 0:
+            max_fps = 1000.0 / value
+            # Adjust frame rate if it exceeds new limit
+            if self.spin_frame_rate.value() > max_fps:
+                self.spin_frame_rate.setValue(max_fps)
+            # Update frame rate maximum
+            self.spin_frame_rate.setRange(0.1, max_fps)
         self.exposure_changed.emit(value)
 
     def _on_frame_rate_changed(self, value: float):
+        """Handle frame rate change - adjust exposure time limit if needed"""
+        # Calculate max exposure time based on frame rate
+        # Frame period = 1000/fps, exposure must be <= frame period
+        if value > 0:
+            max_exposure = 1000.0 / value
+            # Adjust exposure time if it exceeds new limit
+            if self.spin_exposure.value() > max_exposure:
+                self.spin_exposure.setValue(max_exposure)
+            # Update exposure time maximum
+            self.spin_exposure.setRange(0.001, max_exposure)
         self.frame_rate_changed.emit(value)
 
     def _on_trig_mode_changed(self, id: int):
@@ -267,3 +289,7 @@ class ImageFormatPanel(QWidget):
         """Enable/disable trigger mode controls"""
         self.radio_int_trig.setEnabled(enabled)
         self.radio_ext_trig.setEnabled(enabled)
+
+    def set_pixel_format_enabled(self, enabled: bool):
+        """Enable/disable pixel format control"""
+        self.combo_pixel_format.setEnabled(enabled)

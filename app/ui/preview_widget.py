@@ -61,6 +61,7 @@ class PreviewWidget(QWidget):
         self._mouse_x = -1
         self._mouse_y = -1
         self._mouse_gray = 0
+        self._last_tooltip_pos = None
 
         # Zoom and pan
         self._zoom_factor = 1.0
@@ -164,6 +165,15 @@ class PreviewWidget(QWidget):
 
         # Update stats display
         self._update_stats_display()
+
+        # Update tooltip if mouse is over image (real-time gray value update)
+        if (self._mouse_x >= 0 and self._mouse_y >= 0 and
+            self._mouse_y < self._height and self._mouse_x < self._width and
+            self._last_tooltip_pos is not None):
+            self._mouse_gray = float(self._original_image[self._mouse_y, self._mouse_x])
+            tooltip_text = "({}, {})\n灰度: {:.0f}".format(self._mouse_x, self._mouse_y, self._mouse_gray)
+            QToolTip.showText(self._last_tooltip_pos, tooltip_text, self)
+
         debug("[PREVIEW] EXIT - update complete")
 
     def update_stats(self, fps, frame_count, mean_value=None):
@@ -216,6 +226,7 @@ class PreviewWidget(QWidget):
             self._mouse_x = img_x
             self._mouse_y = img_y
             self._mouse_gray = float(self._original_image[img_y, img_x])
+            self._last_tooltip_pos = event.globalPos()
             # Show tooltip near mouse position
             tooltip_text = f"({img_x}, {img_y})\n灰度: {self._mouse_gray:.0f}"
             QToolTip.showText(event.globalPos(), tooltip_text, self)
